@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>2FA Input</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10131b; color: #edf1fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    main { width: 100%; max-width: 480px; padding: 32px; background: #1a2030; border: 1px solid #30394d; border-radius: 18px; box-shadow: 0 20px 70px #0004; }
+    h1 { margin: 0 0 8px; font-size: 27px; }
+    p { color: #aebbd2; line-height: 1.5; }
+    label { display: block; margin: 24px 0 8px; font-weight: 600; }
+    .input-row, .actions { display: flex; gap: 8px; }
+    input { width: 100%; min-width: 0; border: 1px solid #53617a; border-radius: 8px; padding: 12px; font: inherit; background: #111725; color: inherit; }
+    button { border: 1px solid #52627c; border-radius: 8px; padding: 11px 15px; background: #28354b; color: inherit; font: inherit; cursor: pointer; }
+    button:hover { filter: brightness(1.15); }
+    button:disabled { opacity: .45; cursor: default; }
+    :focus-visible { outline: 2px solid #8cbeff; outline-offset: 3px; }
+    .primary { background: #86b9ff; color: #10203a; border-color: #86b9ff; font-weight: 700; flex: 1; }
+    .actions { margin-top: 16px; }
+    .hint { font-size: 13px; margin: 8px 0 0; }
+    .result { text-align: center; margin-top: 26px; padding: 24px 12px; background: #111725; border-radius: 12px; }
+    output { display: block; font: 700 clamp(30px, 8vw, 42px) ui-monospace, monospace; letter-spacing: .08em; color: #a3caff; user-select: all; }
+    #countdown { margin: 10px 0; font-size: 14px; }
+    progress { width: 100%; height: 5px; accent-color: #86b9ff; display: block; margin: 14px 0 18px; }
+    #status { min-height: 21px; margin: 16px 0 0; font-size: 14px; color: #ffbdab; overflow-wrap: anywhere; }
+    footer { margin-top: 16px; color: #aebbd2; font-size: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>2FA Input</h1>
+    <p>Paste your secret key to get the current authenticator code.</p>
+    <form id="form" autocomplete="off">
+      <label for="secret">2FA secret / hash</label>
+      <div class="input-row">
+        <input id="secret" type="password" placeholder="Enter secret key" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="hint" required>
+        <button id="show" type="button" aria-label="Show secret" aria-pressed="false">Show</button>
+      </div>
+      <p class="hint" id="hint">Base32 secret or otpauth:// link. A one-way hash cannot generate a code.</p>
+      <div class="actions">
+        <button class="primary" type="submit">Generate code</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </form>
+    <div class="result">
+      <output id="code" aria-label="Current 2FA code">------</output>
+      <p id="countdown">Waiting for a secret</p>
+      <progress id="progress" value="0" max="30" aria-label="Time remaining"></progress>
+      <button id="copy" type="button" disabled>Copy code</button>
+    </div>
+    <p id="status" role="status"></p>
+    <footer>Runs locally. Your secret is not saved or sent anywhere. Codes use your computer's clock; keep it set correctly.</footer>
+  </main>
+  <script src="totp.js"></script>
+  <script>
+    'use strict';
+    const get = id => document.getElementById(id);
+    let active = null;
+    let version = 0;
+    let lastCounter = -1;
+    let busy = false;
+
+    function reset() {
+      active = null;
+      version++;
+      lastCounter = -1;
+      get('code').textContent = '------';
+      get('countdown').textContent = 'Waiting for a secret';
+      get('progress').value = 0;
+      get('copy').disabled = true;
+      get('status').textContent = '';
+    }
+
+    async function refresh() {
+      if (!active || busy) return;
+      const config = active;
+      const revision = version;
+      const now = Date.now();
+      const counter = Math.floor(now / 1000 / config.period);
+      const remaining = config.period - ((now / 1000) % config.period);
+      get('countdown').textContent = `New code in ${Math.ceil(remaining)}s`;
+      get('progress').max = config.period;
+      get('progress').value = remaining;
+      if (counter === lastCounter) return;
+      busy = true;
+      get('copy').disabled = true;
+      get('code').textContent = '------';
+      try {
+        const code = await TOTP.generate(config, now);
+        if (revision !== version || Math.floor(Date.now() / 1000 / config.period) !== counter) return;
+        get('code').textContent = code;
+        lastCounter = counter;
+        get('copy').disabled = false;
+      } catch (error) {
+        if (revision === version) { reset(); get('status').textContent = error.message; }
+      } finally { busy = false; }
+    }
+
+    get('form').addEventListener('submit', event => {
+      event.preventDefault();
+      reset();
+      try { active = TOTP.parse(get('secret').value); refresh(); }
+      catch (error) { get('status').textContent = error.message; }
+    });
+    get('secret').addEventListener('input', reset);
+    get('show').addEventListener('click', () => {
+      const visible = get('secret').type === 'password';
+      get('secret').type = visible ? 'text' : 'password';
+      get('show').textContent = visible ? 'Hide' : 'Show';
+      get('show').setAttribute('aria-label', visible ? 'Hide secret' : 'Show secret');
+      get('show').setAttribute('aria-pressed', String(visible));
+    });
+    get('clear').addEventListener('click', () => {
+      reset();
+      get('secret').value = '';
+      get('secret').type = 'password';
+      get('show').textContent = 'Show';
+      get('show').setAttribute('aria-label', 'Show secret');
+      get('show').setAttribute('aria-pressed', 'false');
+      get('secret').focus();
+    });
+    get('copy').addEventListener('click', async () => {
+      if (!active) return;
+      const revision = version;
+      const config = active;
+      try {
+        const now = Date.now();
+        const code = await TOTP.generate(config, now);
+        if (revision !== version) return;
+        if (Math.floor(now / 1000 / config.period) !== Math.floor(Date.now() / 1000 / config.period)) {
+          get('status').textContent = 'The code just changed. Copy again.';
+          return;
+        }
+        await navigator.clipboard.writeText(code);
+        if (revision === version) get('status').textContent = 'Code copied.';
+      } catch {
+        if (revision === version) get('status').textContent = 'Select the displayed code and press Ctrl+C to copy.';
+      }
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    window.addEventListener('pageshow', () => { get('secret').value = ''; reset(); });
+    window.addEventListener('pagehide', () => { get('secret').value = ''; reset(); });
+    setInterval(refresh, 250);
+  </script>
+</body>
+</html>

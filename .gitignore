@@ -1,0 +1,25 @@
+# Public files are listed individually. Review new files before adding them.
+*
+!/.gitignore
+!/README.md
+!/CHANGELOG.md
+!/index.html
+!/totp.js
+
+!/desktop/
+!/desktop/app.manifest
+!/desktop/DarkTheme.cs
+!/desktop/MainForm.cs
+!/desktop/Program.cs
+!/desktop/Totp.cs
+!/desktop/TwoFactorInput.csproj
+!/desktop/Vault.cs
+
+!/tests/
+!/tests/Program.cs
+!/tests/Tests.csproj
+
+!/docs/
+!/docs/screenshots/
+!/docs/screenshots/desktop.png
+!/docs/screenshots/browser.png
