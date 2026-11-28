@@ -30,3 +30,7 @@ Run the Windows tests or build a standalone x64 executable in `app/2FA Input.exe
 dotnet run --project .\tests\Tests.csproj -c Release
 dotnet publish .\desktop\TwoFactorInput.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o .\app
 ```
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)
